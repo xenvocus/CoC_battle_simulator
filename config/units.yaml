@@ -1,0 +1,154 @@
+# COC 7th 战斗模拟器 - 单位配置文件
+# 支持从这个文件读取预定义的单位配置
+
+units:
+  # 玩家单位
+  investigator:
+    name: "调查员"
+    hp: 13
+    attributes:
+      STR: 65
+      DEX: 60
+      CON: 65
+      SIZ: 50
+      INT: 70
+      POW: 60
+      APP: 50
+      EDU: 80
+    skills:
+      fighting: 70
+      dodge: 30
+      firearms: 40
+    weapon:
+      name: "狼牙棒"
+      damage: "1d8+1"
+      skill: "fighting"
+      is_melee: true
+    armor: 0
+    team: "PLAYER"
+  
+  strong_fighter:
+    name: "强力战士"
+    hp: 15
+    attributes:
+      STR: 85
+      DEX: 70
+      CON: 80
+      SIZ: 70
+      INT: 50
+      POW: 50
+      APP: 50
+      EDU: 50
+    skills:
+      fighting: 95
+      dodge: 40
+    weapon:
+      name: "战斧"
+      damage: "1d10+6"
+      skill: "fighting"
+      is_melee: true
+    armor: 0
+    team: "PLAYER"
+  
+  # 敌方单位
+  deep_one:
+    name: "深潜者"
+    hp: 14
+    attributes:
+      STR: 75
+      DEX: 55
+      CON: 70
+      SIZ: 80
+      INT: 50
+      POW: 50
+      APP: 10
+      EDU: 0
+    skills:
+      fighting: 65
+      dodge: 35
+    weapon:
+      name: "利爪"
+      damage: "1d8+1"
+      skill: "fighting"
+      is_melee: true
+    armor: 2
+    team: "ENEMY"
+  
+  ghoul:
+    name: "食尸鬼"
+    hp: 10
+    attributes:
+      STR: 60
+      DEX: 65
+      CON: 60
+      SIZ: 50
+      INT: 30
+      POW: 40
+      APP: 5
+      EDU: 0
+    skills:
+      fighting: 60
+      dodge: 40
+    weapon:
+      name: "利爪"
+      damage: "1d6+1"
+      skill: "fighting"
+      is_melee: true
+    armor: 0
+    team: "ENEMY"
+  
+  shoggoth:
+    name: "修格斯"
+    hp: 100
+    attributes:
+      STR: 200
+      DEX: 40
+      CON: 150
+      SIZ: 300
+      INT: 10
+      POW: 100
+      APP: 0
+      EDU: 0
+    skills:
+      fighting: 80
+    weapon:
+      name: "击打"
+      damage: "4d6+8"
+      skill: "fighting"
+      is_melee: true
+    armor: 3
+    actions_per_round: 3
+    team: "ENEMY"
+
+# 预定义的战斗场景
+scenarios:
+  basic_fight:
+    name: "基础战斗"
+    description: "一名调查员对抗一只深潜者"
+    players:
+      - investigator
+    enemies:
+      - deep_one
+  
+  group_combat:
+    name: "团队战斗"
+    description: "三名调查员对抗三只食尸鬼"
+    players:
+      - investigator
+      - investigator
+      - strong_fighter
+    enemies:
+      - ghoul
+      - ghoul
+      - ghoul
+  
+  boss_fight:
+    name: "Boss战"
+    description: "一队调查员挑战修格斯"
+    players:
+      - investigator
+      - investigator
+      - strong_fighter
+      - strong_fighter
+    enemies:
+      - shoggoth
