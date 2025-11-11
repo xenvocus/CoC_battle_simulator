@@ -223,14 +223,14 @@ def test_d100_result_description():
     result = D100Result(result=23, ones=3, tens_rolls=[2, 4, 7], selected_tens=2, bonus=2, penalty=0)
     desc = result.get_description()
     assert "奖励骰" in desc
-    assert "取最小" in desc
+    assert "23" in desc  # 最终结果
     print(f"  ✓ 有奖励骰: {desc}")
     
     # 有惩罚骰
     result = D100Result(result=73, ones=3, tens_rolls=[2, 4, 7], selected_tens=7, bonus=0, penalty=2)
     desc = result.get_description()
     assert "惩罚骰" in desc
-    assert "取最大" in desc
+    assert "73" in desc  # 最终结果
     print(f"  ✓ 有惩罚骰: {desc}")
 
 

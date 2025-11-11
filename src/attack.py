@@ -198,6 +198,10 @@ class Attack:
         Returns:
             攻击结果
         """
+        # 如果是连发，使用特殊的连发处理逻辑
+        if self.is_burst:
+            return self._execute_burst_fire()
+        
         # 1. 攻击者投掷攻击检定
         skill_name = self.get_attack_skill_name()
         skill_value = self.attacker.skills.get(skill_name, 5)
@@ -211,27 +215,66 @@ class Attack:
             bonus += 1
             _print(f"  {self.defender.name} 陷入寡不敌众，{self.attacker.name} 获得奖励骰！")
         
-        # 如果是连发，应用惩罚骰
-        if self.is_burst:
-            d100_result = Dice.roll_d100(penalty=1)
-            attack_roll = d100_result.result
-        else:
-            d100_result = Dice.roll_d100(bonus=bonus, penalty=penalty)
-            attack_roll = d100_result.result
+        d100_result = Dice.roll_d100(bonus=bonus, penalty=penalty)
+        attack_roll = d100_result.result
         
         from unit import evaluate_success
         attack_success = evaluate_success(attack_roll, skill_value)
         
-        _print(f"{self.attacker.name} 使用 {self.weapon.name} 攻击 {self.defender.name}")
+        if not self.is_burst:
+            _print(f"{self.attacker.name} 使用 {self.weapon.name} 攻击 {self.defender.name}")
         roll_desc = d100_result.get_description()
         _print(f"  {self.attacker.name} 攻击检定: {roll_desc}/{skill_value} -> {attack_success.name}")
         
-        # 2. 被攻击者选择反应（无论攻击是否成功）
-        # 注意：反应次数没有上限，只是超出行动轮数后攻击者获得奖励骰
+        # 消耗弹药（单发射击）
+        if self.weapon.is_firearm() and not self.is_burst:
+            if not self.weapon.consume_ammo(1):
+                _print(f"  警告：弹药不足！")
+        
+        # 2. 检查攻击类型，决定是否允许反应
+        # 枪械：无法闪避或反击，直接判定结果
+        # 远程武器（投掷）：只能闪避，不能反击
+        # 近战武器：可以闪避或反击
+        
+        if self.weapon.is_firearm():
+            # 枪械攻击：无法闪避或反击，不消耗防御次数，不掷骰
+            _print(f"  枪械攻击无法反应")
+            # 直接根据攻击检定结果判断
+            if attack_success == SuccessLevel.FUMBLE:
+                return AttackResult(
+                    attacker_name=self.attacker.name,
+                    defender_name=self.defender.name,
+                    outcome=AttackOutcome.MISS,
+                    damage=0,
+                    damage_detail="大失败",
+                    final_damage=0,
+                    description=f"{self.attacker.name} 攻击大失败！"
+                )
+            elif attack_success == SuccessLevel.FAILURE:
+                return AttackResult(
+                    attacker_name=self.attacker.name,
+                    defender_name=self.defender.name,
+                    outcome=AttackOutcome.MISS,
+                    damage=0,
+                    damage_detail="攻击失败",
+                    final_damage=0,
+                    description=f"{self.attacker.name} 攻击失败"
+                )
+            else:
+                # 攻击成功，直接命中
+                return self._resolve_direct_hit(attack_success)
+        
+        # 3. 非枪械攻击：允许反应
+        # 被攻击者选择反应（无论攻击是否成功）
         if self.defender.strategy:
             reaction = self.defender.strategy.reaction(self.defender, self.attacker)
         else:
             # 默认闪避
+            reaction = "dodge"
+        
+        # 远程武器（投掷）不能被反击，只能闪避
+        if self.weapon.is_ranged() and reaction == "counter":
+            _print(f"  {self.defender.name} 选择反击，但远程武器无法反击，改为闪避")
             reaction = "dodge"
         
         _print(f"  {self.defender.name} 选择: {reaction}")
@@ -240,7 +283,7 @@ class Attack:
         if reaction in ["dodge", "counter"]:
             self.defender.use_defense()
         
-        # 3. 执行防御检定（无论攻击是否成功，防御方都要检定）
+        # 4. 执行防御检定（无论攻击是否成功，防御方都要检定）
         if reaction == "dodge":
             return self._resolve_with_dodge(attack_success)
         elif reaction == "counter":
@@ -349,9 +392,10 @@ class Attack:
         # 即使攻击失败，如果反击成功（反击成功 > 攻击失败），反击者也能造成伤害
         if counter_success > attack_success:
             # 反击成功：格挡成功并对原攻击者造成反击伤害
-            # 反击伤害：使用反击者武器的基础伤害，不受成功等级影响
+            # 反击伤害：使用反击者的近战武器（主武器或副武器）
+            counter_weapon = self.defender.get_counter_weapon()
             counter_damage, counter_detail = DamageCalculator.calculate_damage(
-                self.defender.weapon,
+                counter_weapon,
                 SuccessLevel.REGULAR,  # 反击伤害按普通成功计算
                 self.defender.attributes.STR,
                 self.defender.attributes.SIZ
@@ -447,4 +491,104 @@ class Attack:
             final_damage=final_damage,
             description=description
         )
+    
+    def _execute_burst_fire(self) -> AttackResult:
+        """
+        执行连发攻击
+        
+        连发规则：
+        - 第1发：无惩罚骰
+        - 第2发：+1惩罚骰
+        - 第3发：+2惩罚骰
+        - 每发分别掷骰判定
+        
+        Returns:
+            合并后的攻击结果（记录总伤害）
+        """
+        max_shots = self.weapon.get_max_burst_shots()
+        _print(f"{self.attacker.name} 使用 {self.weapon.name} 连发攻击 {self.defender.name}（{max_shots}发）")
+        
+        # 消耗子弹
+        if self.weapon.magazine is not None:
+            self.weapon.current_ammo = max(0, self.weapon.current_ammo - max_shots)
+        
+        skill_name = self.get_attack_skill_name()
+        skill_value = self.attacker.skills.get(skill_name, 5)
+        
+        total_damage = 0
+        total_final_damage = 0
+        hit_count = 0
+        damage_details = []
+        
+        from unit import evaluate_success
+        
+        # 逐发射击
+        for shot_num in range(1, max_shots + 1):
+            # 计算本发的惩罚骰数量
+            penalty_dice = min(shot_num - 1, 2)  # 第1发0个，第2发1个，第3发2个
+            
+            # 计算总惩罚骰（加上单位自身的）
+            total_penalty = self.attacker.penalty_die + penalty_dice
+            
+            # 投掷攻击检定
+            d100_result = Dice.roll_d100(
+                bonus=self.attacker.bonus_die,
+                penalty=total_penalty
+            )
+            attack_roll = d100_result.result
+            attack_success = evaluate_success(attack_roll, skill_value)
+            
+            roll_desc = d100_result.get_description()
+            _print(f"  第{shot_num}发 (惩罚骰×{penalty_dice}): {roll_desc}/{skill_value} -> {attack_success.name}")
+            
+            # 判断是否命中
+            if attack_success >= SuccessLevel.REGULAR:
+                # 命中，计算伤害
+                damage, damage_detail = DamageCalculator.calculate_damage(
+                    self.weapon,
+                    attack_success,
+                    self.attacker.attributes.STR,
+                    self.attacker.attributes.SIZ
+                )
+                
+                # 应用护甲减免
+                final_damage = max(0, damage - self.defender.armor)
+                
+                total_damage += damage
+                total_final_damage += final_damage
+                hit_count += 1
+                
+                damage_details.append(f"第{shot_num}发命中: {damage}点 -> {final_damage}点")
+                _print(f"    命中！造成 {final_damage} 点伤害")
+            else:
+                _print(f"    未命中")
+        
+        # 构建结果描述
+        if hit_count > 0:
+            armor_desc = ""
+            if self.defender.armor > 0:
+                armor_desc = f" (护甲减免{self.defender.armor}点/发)"
+            
+            description = (
+                f"{self.attacker.name} 连发{max_shots}发，命中{hit_count}发！\n"
+                f"  总伤害: {total_damage}点{armor_desc} -> 实际总伤害: {total_final_damage}点\n"
+            )
+            for detail in damage_details:
+                description += f"  {detail}\n"
+            
+            outcome = AttackOutcome.HIT
+        else:
+            description = f"{self.attacker.name} 连发{max_shots}发，全部未命中！"
+            outcome = AttackOutcome.MISS
+        
+        return AttackResult(
+            attacker_name=self.attacker.name,
+            defender_name=self.defender.name,
+            outcome=outcome,
+            damage=total_damage,
+            damage_detail=f"连发{max_shots}发，命中{hit_count}发",
+            final_damage=total_final_damage,
+            description=description
+        )
+
 

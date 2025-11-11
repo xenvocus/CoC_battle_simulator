@@ -50,6 +50,40 @@ units:
     armor: 0
     team: "PLAYER"
   
+  gunner:
+    name: "枪手"
+    hp: 12
+    attributes:
+      STR: 55
+      DEX: 80
+      CON: 60
+      SIZ: 60
+      INT: 65
+      POW: 55
+      APP: 60
+      EDU: 75
+    skills:
+      firearms: 75
+      fighting: 50
+      dodge: 40
+    weapon:
+      name: ".45自动手枪"
+      damage: "1d10+2"
+      skill: "firearms"
+      is_firearm: true
+      magazine: 7
+      can_burst: true
+      impale: true
+    melee_backup:
+      name: "格斗刀"
+      type: "melee"
+      damage: "1d6"
+      impale: true
+    can_counter: true
+    counter_skill: "fighting"
+    armor: 0
+    team: "PLAYER"
+  
   # 敌方单位
   deep_one:
     name: "深潜者"
@@ -152,3 +186,11 @@ scenarios:
       - strong_fighter
     enemies:
       - shoggoth
+  
+  gunfight:
+    name: "枪战测试"
+    description: "测试枪手的连发和副武器反击"
+    players:
+      - gunner
+    enemies:
+      - deep_one

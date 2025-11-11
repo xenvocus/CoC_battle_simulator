@@ -7,7 +7,7 @@ sys.path.insert(0, 'src')
 
 from unit import Unit, Attributes
 from weapon import Weapon
-from attack import Attack
+from attack import Attack, DamageCalculator
 from enums import SuccessLevel
 
 
@@ -34,7 +34,7 @@ def test_realistic_weapons():
     
     print("\n   伤害测试:")
     for level in [SuccessLevel.REGULAR, SuccessLevel.EXTREME, SuccessLevel.CRITICAL]:
-        damage, detail = Attack.calculate_damage(
+        damage, detail = DamageCalculator.calculate_damage(
             fighter.weapon,
             level,
             fighter.attributes.STR,
@@ -61,7 +61,7 @@ def test_realistic_weapons():
     
     print("\n   伤害测试:")
     for level in [SuccessLevel.REGULAR, SuccessLevel.EXTREME]:
-        damage, detail = Attack.calculate_damage(
+        damage, detail = DamageCalculator.calculate_damage(
             rogue.weapon,
             level,
             rogue.attributes.STR,
@@ -88,7 +88,7 @@ def test_realistic_weapons():
     
     print("\n   伤害测试:")
     for level in [SuccessLevel.REGULAR, SuccessLevel.EXTREME, SuccessLevel.CRITICAL]:
-        damage, detail = Attack.calculate_damage(
+        damage, detail = DamageCalculator.calculate_damage(
             barbarian.weapon,
             level,
             barbarian.attributes.STR,
@@ -114,7 +114,7 @@ def test_realistic_weapons():
     
     print("\n   伤害测试:")
     for level in [SuccessLevel.REGULAR, SuccessLevel.EXTREME, SuccessLevel.CRITICAL]:
-        damage, detail = Attack.calculate_damage(
+        damage, detail = DamageCalculator.calculate_damage(
             archer.weapon,
             level,
             archer.attributes.STR,
@@ -151,7 +151,7 @@ def test_from_config():
     
     print("\n伤害测试:")
     for level in [SuccessLevel.REGULAR, SuccessLevel.EXTREME, SuccessLevel.CRITICAL]:
-        damage, detail = Attack.calculate_damage(
+        damage, detail = DamageCalculator.calculate_damage(
             knight.weapon,
             level,
             knight.attributes.STR,
@@ -170,3 +170,4 @@ if __name__ == "__main__":
     print("所有测试通过! ✓")
     print("现在近战武器需要在定义时明确包含DB！")
     print("="*50)
+

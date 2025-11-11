@@ -18,7 +18,8 @@ class Weapon:
         damage: str,
         impale: Optional[bool] = None,
         magazine: Optional[int] = None,
-        can_burst: bool = False
+        can_burst: bool = False,
+        max_reload_per_round: Optional[int] = None
     ):
         """
         初始化武器
@@ -33,6 +34,7 @@ class Weapon:
                    - 近战(melee): 默认为False（钝器），可手动设置为True（如刺刀、长矛）
             magazine: 弹匣容量（仅枪械有效，None表示无限弹药）
             can_burst: 是否可连发（仅枪械有效）
+            max_reload_per_round: 每轮最大装填数（None表示全部装填）
         """
         self.name = name
         self.type = weapon_type.lower()
@@ -69,6 +71,7 @@ class Weapon:
             self.impale = impale
         
         self.can_burst = can_burst and self.type == "firearm"
+        self.max_reload_per_round = max_reload_per_round  # None表示无限制
         
         # 当前弹药数
         self.current_ammo = magazine if magazine is not None else 0
@@ -163,12 +166,13 @@ class Weapon:
             return True
         return False
     
-    def reload(self, count: Optional[int] = None) -> int:
+    def reload(self, count: Optional[int] = None, quick: bool = False) -> int:
         """
         装填弹药
         
         Args:
-            count: 装填数量（None表示装满）
+            count: 装填数量（None表示装满或装填max_reload_per_round）
+            quick: 是否快速装填（装填1发）
             
         Returns:
             实际装填数量
@@ -176,10 +180,24 @@ class Weapon:
         if self.magazine is None:
             return 0  # 无弹匣
         
+        if quick:
+            # 快速装填：只装填1发
+            if self.current_ammo >= self.magazine:
+                return 0
+            self.current_ammo += 1
+            return 1
+        
         if count is None:
-            # 装满弹匣
-            loaded = self.magazine - self.current_ammo
-            self.current_ammo = self.magazine
+            # 检查是否有每轮装填限制
+            if self.max_reload_per_round is not None:
+                # 受限于max_reload_per_round
+                max_load = self.magazine - self.current_ammo
+                loaded = min(self.max_reload_per_round, max_load)
+                self.current_ammo += loaded
+            else:
+                # 装满弹匣
+                loaded = self.magazine - self.current_ammo
+                self.current_ammo = self.magazine
         else:
             # 装填指定数量
             max_load = self.magazine - self.current_ammo
@@ -195,11 +213,8 @@ class Weapon:
         Returns:
             可连发数量（最多3发，受弹药限制）
         """
-        if not self.can_burst:
-            return 1
-        
         # COC规则：每轮最多射击3发
-        max_shots = 3
+        max_shots = 3 if self.can_burst else 1
         
         if self.magazine is not None:
             # 受弹药限制

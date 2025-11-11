@@ -38,20 +38,18 @@ def test_action_priority():
     
     # 场景1: 正常攻击
     print("场景1: 正常状态，执行攻击")
-    action = Action(attacker)
-    result = action.execute(target=defender)
+    action = Action(attacker, enemies=[defender], allies=[])
+    result = action.execute()
     print(f"  行动类型: {result.action_type.value}")
-    print(f"  成功: {result.success}")
     print(f"  描述: {result.description.split(chr(10))[0]}")  # 只显示第一行
     print()
     
     # 场景2: 倒地后起身
     print("场景2: 倒地状态，优先起身")
     attacker.is_prone = True
-    action = Action(attacker)
-    result = action.execute(target=defender)
+    action = Action(attacker, enemies=[defender], allies=[])
+    result = action.execute()
     print(f"  行动类型: {result.action_type.value}")
-    print(f"  成功: {result.success}")
     print(f"  描述: {result.description}")
     print()
     
@@ -70,10 +68,9 @@ def test_action_priority():
     # 模拟弹药耗尽
     if hasattr(gunner.weapon, 'current_ammo'):
         gunner.weapon.current_ammo = 0
-        action = Action(gunner)
-        result = action.execute(target=defender)
+        action = Action(gunner, enemies=[defender], allies=[])
+        result = action.execute()
         print(f"  行动类型: {result.action_type.value}")
-        print(f"  成功: {result.success}")
         print(f"  描述: {result.description}")
     else:
         print("  (武器不支持装填)")
@@ -106,17 +103,13 @@ def test_action_result():
         strategy=PlayerStrategy()
     )
     
-    action = Action(attacker)
-    result = action.execute(target=defender)
+    action = Action(attacker, enemies=[defender], allies=[])
+    result = action.execute()
     
     print("ActionResult结构:")
     print(f"  actor_name: {result.actor_name}")
     print(f"  action_type: {result.action_type.value}")
-    print(f"  success: {result.success}")
-    print(f"  attack_result: {result.attack_result is not None}")
-    if result.attack_result:
-        print(f"    - outcome: {result.attack_result.outcome.value}")
-        print(f"    - final_damage: {result.attack_result.final_damage}")
+    print(f"  description: {result.description[:50]}...")  # 只显示前50个字符
     
     print("\n[OK] 行动结果结构测试通过\n")
 

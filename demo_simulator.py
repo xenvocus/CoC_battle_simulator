@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '.', 'src'))
 from unit import Unit, Attributes
 from weapon import Weapon
 from simulator import BattleSimulator
-from strategy import PlayerStrategy, EnemyStrategy
+from strategy import PlayerStrategy, EnemyStrategy, tactic_special_target, tactic_random_target
 from enums import Team
 
 
@@ -46,15 +46,28 @@ def create_players():
             hp=14,
             max_hp=14,
             skills={"firearms": 70, "fighting": 50, "dodge": 30},
-            weapon=Weapon(name="左轮手枪", weapon_type="firearms", damage="1d10", magazine=6),
-            armor=6,
+            weapon=Weapon(name="左轮手枪", weapon_type="firearm", damage="1d10", magazine=6, can_burst=True, max_reload_per_round=2),
+            armor=0,
             can_counter=True,
             counter_skill="fighting",
-            strategy=PlayerStrategy(),
+            strategy=PlayerStrategy(target_selector=tactic_special_target),
             team=Team.PLAYER
         )
     ]
-
+def create_players():
+   return [Unit(
+            name=f"面包人{i}",
+            attributes=Attributes(STR=60, CON=60, SIZ=60, DEX=60),
+            hp=12,
+            max_hp=12,
+            skills={"fighting": 65, "dodge": 30},
+            weapon=Weapon(name="面包刀", weapon_type="melee", damage="1d6+DB"),
+            can_counter=True,
+            counter_skill="fighting",
+            actions_per_round=1,
+            strategy=PlayerStrategy(),
+            team=Team.PLAYER
+        ) for i in range(6)]
 
 def create_enemies():
     """创建敌方单位"""
@@ -102,6 +115,20 @@ def create_enemies():
                 
     ]
 
+def create_enemies():
+    return [Unit(
+                name=f"面包敌人{i}",
+                attributes=Attributes(STR=70, CON=70, SIZ=70, DEX=50),
+                hp=12,
+                max_hp=12,
+                skills={"fighting": 65, "dodge": 30},
+                weapon=Weapon(name="面包刀", weapon_type="melee", damage="1d6+DB"),
+                can_counter=True,
+                counter_skill="fighting",
+                actions_per_round=1,
+                strategy=EnemyStrategy(),
+                team=Team.ENEMY
+          ) for i in range(6)]
 
 def main():
     print("="*80)
@@ -115,8 +142,8 @@ def main():
     print("  敌方: ")
     for enemy in create_enemies():
         print(f"    - {enemy.name}: HP {enemy.hp}/{enemy.max_hp}, 格斗{enemy.skills.get('fighting',0)}, 闪避{enemy.skills.get('dodge',0)}")
-    print("  模拟次数: 100次")
-    print("  最大回合数: 20")
+    print("  模拟次数: 1000次")
+    print("  最大回合数: 50")
     
     # 创建模拟器（静默模式+保存日志）
     print("\n正在初始化模拟器...")
@@ -128,9 +155,9 @@ def main():
         save_battle_logs=True    # 保存到变量
     )
     
-    # 执行100次模拟
-    print("正在执行 100 次战斗模拟...")
-    stats = simulator.simulate(num_battles=100, show_progress=True)
+    # 执行1000次模拟
+    print("正在执行 1000 次战斗模拟...")
+    stats = simulator.simulate(num_battles=1000, show_progress=True)
     
     # 显示统计结果
     simulator.print_statistics(stats)

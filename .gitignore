@@ -1,0 +1,6 @@
+htmlcov/
+.pytest_cache/
+CHANGELOG.md
+battle_logs.txt
+simulator_logs.txt
+__pycache__/

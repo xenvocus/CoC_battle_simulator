@@ -86,9 +86,13 @@ class D100Result:
         possible_results = [100 if r == 0 else r for r in possible_results]
         
         if self.bonus > 0:
-            desc = f"{self.result:02d} [奖励骰×{self.bonus}, 可选: {possible_results}, 取最小]"
+            # 格式: [奖励骰×1, 结果1, 结果2] 最终结果
+            all_results = ", ".join(map(str, possible_results))
+            desc = f"[奖励骰×{self.bonus}, {all_results}] {self.result:02d}"
         else:
-            desc = f"{self.result:02d} [惩罚骰×{self.penalty}, 可选: {possible_results}, 取最大]"
+            # 格式: [惩罚骰×1, 结果1, 结果2] 最终结果
+            all_results = ", ".join(map(str, possible_results))
+            desc = f"[惩罚骰×{self.penalty}, {all_results}] {self.result:02d}"
         
         return desc
     

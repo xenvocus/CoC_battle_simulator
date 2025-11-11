@@ -90,7 +90,8 @@ class Unit:
         counter_skill: Optional[str] = None,
         strategy: Optional['Strategy'] = None,
         actions_per_round: int = 1,
-        team: Team = Team.PLAYER
+        team: Team = Team.PLAYER,
+        melee_backup: Optional[Weapon] = None
     ):
         """
         初始化单位
@@ -110,6 +111,7 @@ class Unit:
             strategy: 战斗策略对象（可选）
             actions_per_round: 每回合的行动轮数（默认1，特殊单位可以>1）
             team: 阵营（Team.PLAYER 或 Team.ENEMY）
+            melee_backup: 近战副武器（可选，用于远程单位的反击）
         """
         self.name = name
         self.attributes = attributes
@@ -118,6 +120,7 @@ class Unit:
         self.hp = hp
         self.max_hp = max_hp
         self.weapon = weapon
+        self.melee_backup = melee_backup
         self.armor = armor
         self.bonus_die = bonus_die
         self.penalty_die = penalty_die
@@ -128,7 +131,7 @@ class Unit:
         # 自动计算伤害加值
         self.damage_bonus = self.calculate_damage_bonus(attributes.STR, attributes.SIZ)
         
-        # 技能字典：自动注册属性为技能
+        # 技能字典：自动注册属性为技能和默认技能值
         self.skills = skills.copy()
         if "STR" not in self.skills:
             self.skills["STR"] = attributes.STR
@@ -138,8 +141,24 @@ class Unit:
             self.skills["SIZ"] = attributes.SIZ
         if "DEX" not in self.skills:
             self.skills["DEX"] = attributes.DEX
+        
+        # 闪避默认值：DEX//2，如果用户设定了更高的值则使用用户设定值
+        default_dodge = attributes.DEX // 2
         if "dodge" not in self.skills:
-            self.skills["dodge"] = attributes.DEX // 2
+            self.skills["dodge"] = default_dodge
+        else:
+            # 取用户设定值和默认值的较大值
+            self.skills["dodge"] = max(self.skills["dodge"], default_dodge)
+        
+        # 其他战斗技能默认值（仅在未设置时填充）
+        if "fighting" not in self.skills:
+            self.skills["fighting"] = 25
+        if "firearms" not in self.skills:
+            self.skills["firearms"] = 20
+        if "throw" not in self.skills:
+            self.skills["throw"] = 20
+        if "first_aid" not in self.skills:
+            self.skills["first_aid"] = 30
         
         # 基础状态（正常 vs 失能）
         self.state = UnitState.NORMAL
@@ -148,7 +167,8 @@ class Unit:
         self.is_dead = False         # 死亡（与重伤、濒死、昏迷互斥）
         self.is_wounded = False      # 重伤
         self.is_unconscious = False  # 昏迷
-        self.is_dying = False        # 濒死
+        self.is_dying = False        # 濒死（危急）- 需要体质检定
+        self.is_dying_stabilized = False  # 濒死（稳定）- 已被急救，效果同昏迷
         
         # 行动状态
         self.has_acted = False       # 本回合是否已行动
@@ -161,6 +181,10 @@ class Unit:
         # 寡不敌众规则
         self.defense_count = 0            # 本轮已使用的反应次数（闪避/反击）
         self.is_outnumbered = False       # 是否陷入寡不敌众（反应次数 > 行动轮数）
+        
+        # 急救相关
+        self.has_been_aided = False       # 本场战斗是否已被成功急救过
+        self.aided_by = set()             # 记录已尝试急救过此单位的人（避免重复）
     
     def is_alive(self) -> bool:
         """是否存活"""
@@ -278,10 +302,12 @@ class Unit:
         受到伤害
         
         按照COC规则：
-        - 单次伤害 > 最大HP：立即死亡
-        - 单次伤害 >= 最大HP/2：获得重伤状态，需体质检定，失败则昏迷
-        - 无重伤时HP <= 0：昏迷
-        - 重伤状态且HP <= 0：濒死（同时昏迷）
+        1. 单次伤害 >= 最大HP：立即死亡
+        2. 单次伤害 >= 最大HP/2：获得重伤状态，倒地，体质检定
+        3. 判定HP是否归零：
+           - 有重伤状态且HP归零 → 濒死
+           - 无重伤状态且HP归零 → 昏迷
+        - HP不计算负值
         - 昏迷或死亡 → 失能
         
         Args:
@@ -293,39 +319,49 @@ class Unit:
         if damage <= 0:
             return True
         
-        self.hp -= damage
-        
-        # 1. 判定死亡：单次伤害超过最大HP
-        if damage > self.max_hp:
+        # 1. 判定死亡：单次伤害 >= 最大HP
+        if damage >= self.max_hp:
             self.is_dead = True
             self.state = UnitState.INCAPACITATED
+            self.hp = 0  # HP归零
             # 清除其他状态标记
             self.is_wounded = False
             self.is_unconscious = False
             self.is_dying = False
+            self.is_dying_stabilized = False
+            _print(f"  {self.name} 受到致命伤害，当场死亡！")
             return False
         
-        # 2. 判定重伤：单次伤害 >= 最大HP的一半
+        # 2. 判定重伤：单次伤害 >= 最大HP/2
         if damage >= self.max_hp / 2:
             if not self.is_wounded:
                 self.is_wounded = True
                 self.is_prone = True  # 重伤导致倒地
+                _print(f"  {self.name} 受到重伤！")
                 # 需要体质检定
                 con_check = self.skill_check("CON")
                 if con_check <= SuccessLevel.FAILURE:
                     self.is_unconscious = True
                     self.state = UnitState.INCAPACITATED
+                    _print(f"  {self.name} 体质检定失败，陷入昏迷！")
         
-        # 3. 判定昏迷：无重伤状态时HP <= 0
-        if self.hp <= 0 and not self.is_wounded:
-            self.is_unconscious = True
-            self.state = UnitState.INCAPACITATED
+        # 3. 计算伤害后的HP（不低于0）
+        new_hp = max(0, self.hp - damage)
+        self.hp = new_hp
         
-        # 4. 判定濒死：重伤状态且HP <= 0
-        if self.hp <= 0 and self.is_wounded:
-            self.is_dying = True
-            self.is_unconscious = True  # 濒死同时陷入昏迷
-            self.state = UnitState.INCAPACITATED
+        # 4. 判定HP归零的后果
+        if self.hp == 0:
+            if self.is_wounded:
+                # 有重伤状态 → 濒死
+                self.is_dying = True
+                self.is_unconscious = True
+                self.state = UnitState.INCAPACITATED
+                _print(f"  {self.name} 陷入濒死状态！")
+            else:
+                # 无重伤状态 → 昏迷
+                self.is_unconscious = True
+                self.state = UnitState.INCAPACITATED
+                _print(f"  {self.name} HP归零，陷入昏迷！")
         
         return self.is_alive()
  
@@ -352,11 +388,25 @@ class Unit:
         if not attacker_weapon.is_melee():
             return False
         
-        # 必须有近战武器
-        if not self.weapon.is_melee():
+        # 必须有近战武器（主武器或副武器）
+        if not self.weapon.is_melee() and not (self.melee_backup and self.melee_backup.is_melee()):
             return False
         
         return True
+    
+    def get_counter_weapon(self) -> Weapon:
+        """
+        获取反击使用的武器
+        
+        Returns:
+            反击武器（优先使用近战主武器，否则使用副武器）
+        """
+        if self.weapon.is_melee():
+            return self.weapon
+        elif self.melee_backup and self.melee_backup.is_melee():
+            return self.melee_backup
+        else:
+            return self.weapon  # 理论上不应该到这里
     
     
     def reset_round_state(self):
@@ -402,8 +452,50 @@ class Unit:
         Returns:
             剩余行动轮数
         """
-        return max(0, self.actions_per_round - self.action_count)
+        return self.actions_per_round - self.action_count
     
+    def perform_first_aid(self, target: 'Unit') -> bool:
+        """
+        对目标进行急救
+        
+        Args:
+            target: 急救目标（必须是濒死（危急）状态）
+            
+        Returns:
+            是否急救成功
+        """
+        if not target.is_dying:
+            return False
+        
+        # 检查是否已经尝试过急救此目标
+        if self.name in target.aided_by:
+            return False
+        
+        # 记录尝试
+        target.aided_by.add(self.name)
+        
+        # 进行急救检定
+        first_aid_skill = self.skills.get("first_aid", 30)  # 默认急救技能30
+        aid_check = self.skill_check("first_aid")
+        
+        from enums import SuccessLevel
+        if aid_check >= SuccessLevel.REGULAR:
+            # 急救成功：
+            # 1. 移除濒死状态
+            target.is_dying = False
+            # 2. 改为伤势稳定状态
+            target.is_dying_stabilized = True
+            target.has_been_aided = True
+            # 3. 回复1点HP
+            target.hp = 1
+            # 4. 保持失能状态（效果同昏迷）
+            # target.is_unconscious = True  # 已经是True
+            # target.is_wounded = True      # 已经是True
+            # target.state = UnitState.INCAPACITATED  # 已经是INCAPACITATED
+            _print(f"  {target.name} 急救成功，伤势稳定，HP回复至1")
+            return True
+        
+        return False
     
     def is_player(self) -> bool:
         """是否为玩家方单位"""
@@ -423,7 +515,9 @@ class Unit:
             status_parts.append("重伤")
         if self.is_dying:
             status_parts.append("濒死")
-        if self.is_unconscious:
+        elif self.is_dying_stabilized:
+            status_parts.append("伤势稳定")
+        elif self.is_unconscious:
             status_parts.append("昏迷")
         
         return ",".join(status_parts) if status_parts else "正常"

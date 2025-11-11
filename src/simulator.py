@@ -41,8 +41,8 @@ class SimulationStatistics:
     enemy_win_rate: float                 # 敌方胜率
     draw_rate: float                      # 平局率
     avg_rounds: float                     # 平均战斗回合数
-    avg_player_survivors: float           # 平均玩家方存活人数
-    avg_enemy_survivors: float            # 平均敌方存活人数
+    avg_player_survivors_when_win: float  # 玩家获胜时的平均存活人数
+    avg_enemy_survivors_when_win: float   # 敌方获胜时的平均存活人数
     max_rounds: int                       # 最长战斗回合数
     min_rounds: int                       # 最短战斗回合数
     
@@ -57,8 +57,8 @@ class SimulationStatistics:
             "enemy_win_rate": f"{self.enemy_win_rate:.2%}",
             "draw_rate": f"{self.draw_rate:.2%}",
             "avg_rounds": f"{self.avg_rounds:.2f}",
-            "avg_player_survivors": f"{self.avg_player_survivors:.2f}",
-            "avg_enemy_survivors": f"{self.avg_enemy_survivors:.2f}",
+            "avg_player_survivors_when_win": f"{self.avg_player_survivors_when_win:.2f}",
+            "avg_enemy_survivors_when_win": f"{self.avg_enemy_survivors_when_win:.2f}",
             "max_rounds": self.max_rounds,
             "min_rounds": self.min_rounds
         }
@@ -230,8 +230,23 @@ class BattleSimulator:
         draws = sum(1 for r in self.results if r.result == BattleResult.DRAW)
         
         avg_rounds = sum(r.rounds for r in self.results) / total
-        avg_player_survivors = sum(r.player_survivors for r in self.results) / total
-        avg_enemy_survivors = sum(r.enemy_survivors for r in self.results) / total
+        
+        # 分别计算获胜方的平均存活数（只统计获胜的战斗）
+        if player_wins > 0:
+            avg_player_survivors_when_win = sum(
+                r.player_survivors for r in self.results 
+                if r.result == BattleResult.PLAYER_WIN
+            ) / player_wins
+        else:
+            avg_player_survivors_when_win = 0.0
+        
+        if enemy_wins > 0:
+            avg_enemy_survivors_when_win = sum(
+                r.enemy_survivors for r in self.results 
+                if r.result == BattleResult.ENEMY_WIN
+            ) / enemy_wins
+        else:
+            avg_enemy_survivors_when_win = 0.0
         
         max_rounds = max(r.rounds for r in self.results)
         min_rounds = min(r.rounds for r in self.results)
@@ -245,8 +260,8 @@ class BattleSimulator:
             enemy_win_rate=enemy_wins / total,
             draw_rate=draws / total,
             avg_rounds=avg_rounds,
-            avg_player_survivors=avg_player_survivors,
-            avg_enemy_survivors=avg_enemy_survivors,
+            avg_player_survivors_when_win=avg_player_survivors_when_win,
+            avg_enemy_survivors_when_win=avg_enemy_survivors_when_win,
             max_rounds=max_rounds,
             min_rounds=min_rounds
         )
@@ -273,9 +288,9 @@ class BattleSimulator:
         print(f"  平均: {stats.avg_rounds:.2f}")
         print(f"  最长: {stats.max_rounds}")
         print(f"  最短: {stats.min_rounds}")
-        print(f"\n平均存活人数:")
-        print(f"  玩家方: {stats.avg_player_survivors:.2f}")
-        print(f"  敌方:   {stats.avg_enemy_survivors:.2f}")
+        print(f"\n获胜时平均存活人数:")
+        print(f"  玩家方获胜时: {stats.avg_player_survivors_when_win:.2f}")
+        print(f"  敌方获胜时:   {stats.avg_enemy_survivors_when_win:.2f}")
         print("="*60)
     
     def export_results(self, filepath: str, include_logs: bool = False):

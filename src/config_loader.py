@@ -72,13 +72,17 @@ class ConfigLoader:
         # 解析武器
         weapon_config = unit_config['weapon']
         
-        # 确定武器类型
-        if weapon_config.get('is_melee', True):
-            weapon_type = "melee"
-        elif weapon_config.get('is_firearm', False):
+        # 确定武器类型（优先检查is_firearm，避免默认为melee）
+        if weapon_config.get('is_firearm', False):
             weapon_type = "firearm"
+        elif weapon_config.get('is_melee', False):
+            weapon_type = "melee"
         else:
-            weapon_type = "ranged"
+            # 如果都没有指定，根据magazine判断
+            if weapon_config.get('magazine') is not None:
+                weapon_type = "firearm"
+            else:
+                weapon_type = "melee"
         
         weapon = Weapon(
             name=weapon_config['name'],
@@ -89,9 +93,29 @@ class ConfigLoader:
             can_burst=weapon_config.get('can_burst', False)
         )
         
+        # 解析副武器（可选）
+        melee_backup = None
+        if 'melee_backup' in unit_config:
+            backup_config = unit_config['melee_backup']
+            melee_backup = Weapon(
+                name=backup_config['name'],
+                weapon_type=backup_config.get('type', 'melee'),
+                damage=backup_config['damage'],
+                impale=backup_config.get('impale'),
+                magazine=backup_config.get('magazine'),
+                can_burst=backup_config.get('can_burst', False)
+            )
+        
         # 解析团队
         team_str = unit_config.get('team', 'PLAYER')
         team = Team.PLAYER if team_str == 'PLAYER' else Team.ENEMY
+        
+        # 根据团队分配策略
+        from strategy import PlayerStrategy, EnemyStrategy
+        if team == Team.PLAYER:
+            strategy = PlayerStrategy()
+        else:
+            strategy = EnemyStrategy()
         
         # 创建单位
         name = name_override if name_override else unit_config['name']
@@ -106,7 +130,11 @@ class ConfigLoader:
             weapon=weapon,
             armor=unit_config.get('armor', 0),
             actions_per_round=unit_config.get('actions_per_round', 1),
-            team=team
+            can_counter=unit_config.get('can_counter', False),
+            counter_skill=unit_config.get('counter_skill'),
+            team=team,
+            strategy=strategy,
+            melee_backup=melee_backup
         )
         
         return unit
